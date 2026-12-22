@@ -49,8 +49,15 @@ function imapCode(baseline) {
   return null;
 }
 (async () => {
-  const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--no-sandbox', '--disable-blink-features=AutomationControlled', '--start-maximized'] });
-  log('launched', await browser.version());
+  let browser = null;
+  const tries = [
+    { channel: 'chrome', headless: false, args: ['--no-sandbox', '--disable-blink-features=AutomationControlled', '--start-maximized'] },
+    { executablePath: '/usr/bin/google-chrome', headless: false, args: ['--no-sandbox', '--disable-blink-features=AutomationControlled', '--start-maximized'] },
+    { executablePath: '/usr/bin/chromium', headless: false, args: ['--no-sandbox', '--disable-blink-features=AutomationControlled', '--start-maximized'] },
+  ];
+  for (const o of tries) { try { browser = await chromium.launch(o); break; } catch (e) { log('launch try fail', JSON.stringify(o).slice(0,80), String(e.message).slice(0,120)); } }
+  if (!browser) throw new Error('no browser');
+  log('launched', await browser.version(), 'platform', process.platform);
   const ctx = await browser.newContext({ locale: 'en-US', viewport: { width: 1366, height: 900 } });
   const page = await ctx.newPage();
   page.on('response', r => { if (/auth\.openai|chatgpt\.com\/backend-api/.test(r.url()) && r.status() >= 400) log('RESP', r.status(), r.url().slice(0, 120)); });
