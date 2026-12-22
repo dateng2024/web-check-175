@@ -1,0 +1,26 @@
+name: r135-gpt
+on:
+  workflow_dispatch:
+jobs:
+  gpt:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: setup
+        run: |
+          npm init -y >/dev/null 2>&1
+          npm i patchright@1.66.1 --no-audit --no-fund
+      - name: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          node oa_r135.js 2>&1 | tee /tmp/run.log || true
+      - name: upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r135-out
+          path: /tmp/out
+          if-no-files-found: ignore
