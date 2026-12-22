@@ -1,6 +1,7 @@
 // R135 v2: macOS runner: ChatGPT login via email OTP (passwordless) -> CavalierGPT query
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 let pw; try { pw = require('patchright'); } catch (e) { pw = require('playwright'); }
 const { chromium } = pw;
 const OUT = '/tmp/out'; fs.mkdirSync(OUT, { recursive: true });
@@ -14,15 +15,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const save = (n, s) => fs.writeFileSync(path.join(OUT, n), s);
 async function pageText(page) { return (await page.evaluate(() => document.body ? document.body.innerText : '').catch(() => '')).replace(/\s+/g, ' '); }
 async function snap(page, tag) { const t = await pageText(page); log(tag, 'URL', page.url(), '| TEXT', t.slice(0, 500)); return t; }
-async function ghCode() {
+function imapCall(args) {
   try {
-    const r = await fetch(`https://api.github.com/repos/${REPO}/contents/${CODE_PATH}?ref=main&t=${Date.now()}`, { headers: { Authorization: `Bearer ${GH}`, Accept: 'application/vnd.github.raw', 'User-Agent': 'r135-runner' } });
-    if (r.status !== 200) return null;
-    const t = (await r.text()).trim();
-    const m = t.match(/\b(\d{6})\b/);
-    return m ? m[1] : null;
-  } catch (e) { return null; }
+    const out = execFileSync('python3', [path.join(process.cwd(), 'imap_code.py'), ...args], { timeout: 60000, encoding: 'utf8' });
+    return JSON.parse(out.trim().split('\n').pop());
+  } catch (e) { log('imap err', String(e.stderr || e.message).slice(0, 160)); return null; }
 }
+const GHCODE_PLACEHOLDER = null;
 async function clickTurnstile(page) {
   for (const f of page.frames()) {
     if (!/challenges\.cloudflare\.com|cloudflare/i.test(f.url())) continue;
@@ -39,6 +38,16 @@ async function clickTurnstile(page) {
 }
 const CODE_SEL = 'input[name=code], input[autocomplete="one-time-code"], input[inputmode="numeric"]';
 async function hasCodeInput(page) { return (await page.locator(CODE_SEL).count()) > 0; }
+function imapCode(baseline) {
+  const r = imapCall(['find', String(baseline)]);
+  if (r && r.found && r.found.length) {
+    for (let i = r.found.length - 1; i >= 0; i--) {
+      const f = r.found[i];
+      if (f.codes && f.codes.length) { log('IMAP_EMAIL', JSON.stringify({uid:f.uid,from:f.from,subject:f.subject,codes:f.codes.slice(0,4)})); return { code: f.codes[0], uid: f.uid }; }
+    }
+  }
+  return null;
+}
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--no-sandbox', '--disable-blink-features=AutomationControlled', '--start-maximized'] });
   log('launched', await browser.version());
@@ -48,12 +57,14 @@ async function hasCodeInput(page) { return (await page.locator(CODE_SEL).count()
   try {
     await page.goto('https://chatgpt.com/auth/login_with?callback_path=/', { waitUntil: 'domcontentloaded', timeout: 90000 }).catch(e => log('gotoerr', e.message));
     let text = '';
-    for (let i = 0; i < 25; i++) {
+    for (let i = 0; i < 35; i++) {
       await sleep(3000); text = await pageText(page);
-      if ((await page.locator('input[type=email], input[name=email]').count()) || text.length > 30) break;
+      if (await page.locator('input[type=email], input[name=email]').count()) break;
+      if (/Just a moment|Performing security verification|Verify you are human/i.test(text)) { if (i % 3 === 0) await clickTurnstile(page); continue; }
+      if (i > 4 && /Welcome back|Log in|Sign up|Email address/i.test(text)) break;
     }
     await snap(page, 'S0');
-    for (let i = 0; i < 5 && await page.locator('input[type=email], input[name=email]').count() === 0; i++) {
+    for (let i = 0; i < 8 && await page.locator('input[type=email], input[name=email]').count() === 0; i++) {
       for (const sel of ['a:has-text("Log in")', 'button:has-text("Log in")']) { if (await page.locator(sel).count()) { await page.locator(sel).first().click().catch(() => {}); break; } }
       await sleep(4000); await snap(page, 'S0w' + i);
     }
@@ -63,6 +74,7 @@ async function hasCodeInput(page) { return (await page.locator(CODE_SEL).count()
     text = await snap(page, 'S1');
     // password page -> click passwordless OTP button
     const otpBtn = page.locator('button[value="passwordless_login_send_otp"], button:has-text("one-time code"), a:has-text("one-time code")').first();
+    const nx = imapCall(['next']); const baseUid = (nx && nx.uidnext) ? nx.uidnext : 159000; log('BASE_UID', baseUid);
     if (await otpBtn.count()) {
       log('OTP_BTN_FOUND');
       await otpBtn.click().catch(e => log('otp click err', e.message));
@@ -87,8 +99,8 @@ async function hasCodeInput(page) { return (await page.locator(CODE_SEL).count()
       const resend = page.locator('button:has-text("Resend"), a:has-text("Resend")').first();
       if (await resend.count()) { await resend.click().catch(e => log('resend err', e.message)); log('RESEND_CLICKED'); }
       let code = null;
-      for (let i = 0; i < 110 && !code; i++) { await sleep(5000); code = await ghCode(); if (code) log('GOT_CODE', code, 'poll', i); }
-      if (!code) { log('NO_CODE_FROM_REPO'); save('nocode2.html', await page.content()); }
+      for (let i = 0; i < 80 && !code; i++) { await sleep(5000); const r = imapCode(baseUid); if (r) { code = r.code; log('GOT_CODE', code, 'poll', i); } }
+      if (!code) { log('NO_CODE_FROM_IMAP'); save('nocode2.html', await page.content()); }
       else {
         await page.locator(CODE_SEL).first().fill(code); await sleep(300);
         await page.locator('button[type=submit]').first().click().catch(() => {});
@@ -96,7 +108,7 @@ async function hasCodeInput(page) { return (await page.locator(CODE_SEL).count()
         if (await hasCodeInput(page)) {
           log('STILL_CODE_PAGE');
           let code2 = code;
-          for (let i = 0; i < 40 && code2 === code; i++) { await sleep(5000); const c = await ghCode(); if (c && c !== code) code2 = c; }
+          for (let i = 0; i < 40 && code2 === code; i++) { await sleep(5000); const r2 = imapCode(baseUid); if (r2 && r2.code !== code) code2 = r2.code; }
           if (code2 !== code) { await page.locator(CODE_SEL).first().fill(code2); await page.locator('button[type=submit]').first().click().catch(() => {}); await sleep(9000); await snap(page, 'S3b'); }
         }
       }
