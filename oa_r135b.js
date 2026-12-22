@@ -36,7 +36,7 @@ async function clickTurnstile(page) {
   try { await page.evaluate(() => { try { window.turnstile && window.turnstile.execute && window.turnstile.execute(); } catch (e) {} }); } catch (e) {}
   return false;
 }
-const CODE_SEL = 'input[name=code], input[autocomplete="one-time-code"], input[inputmode="numeric"]';
+const CODE_SEL = 'input[name=code], input[autocomplete="one-time-code"], input[placeholder="Code"]';
 async function hasCodeInput(page) { return (await page.locator(CODE_SEL).count()) > 0; }
 function imapCode(baseline) {
   const r = imapCall(['find', String(baseline)]);
@@ -127,12 +127,14 @@ function imapCode(baseline) {
       }
     } else { log('NO_CODE_INPUT_FINAL'); save('nocode.html', await page.content()); }
     // onboarding loop
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 14; i++) {
       const t = await snap(page, 'OB' + i);
       if (/chatgpt\.com/.test(page.url()) && !/auth\.openai\.com|\/auth\//.test(page.url())) break;
       if (/security verification|Performing|Verify you are human/i.test(t)) { await clickTurnstile(page); await sleep(4000); continue; }
       const nameInp = page.locator('input[name=name], input[placeholder*="name" i]');
       if (await nameInp.count() > 0) await nameInp.first().fill('Alfred Pay').catch(() => {});
+      const ageInp = page.locator('input[placeholder="Age"], input[name=age], input[autocomplete="off"][inputmode="numeric"]');
+      if (await ageInp.count() > 0) await ageInp.first().fill('36').catch(e => log('age fill err', e.message));
       const dateInp = page.locator('input[type=date], input[name*=birth], input[placeholder*="MM"]');
       if (await dateInp.count() > 0) await dateInp.first().evaluate(d => { d.value = '1990-01-01'; d.dispatchEvent(new Event('input', { bubbles: true })); d.dispatchEvent(new Event('change', { bubbles: true })); }).catch(() => {});
       const btn = page.locator('button:visible').filter({ hasText: /^(Continue|Next|Okay|OK|Done|Finish|Skip|Skip for now|I'll do this later|Let's go|Start|Agree|Confirm|Log in|Sign up)$/i }).first();
