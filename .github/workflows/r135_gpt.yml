@@ -15,6 +15,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_PW: ${{ secrets.GMAIL_PW }}
         run: |
           node oa_r135.js 2>&1 | tee /tmp/run.log || true
       - name: upload
