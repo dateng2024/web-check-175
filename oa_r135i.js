@@ -136,7 +136,6 @@ async function fetchPreState() {
     try { await p2.screenshot({ path: path.join(OUT, 'plugins.png'), fullPage: false }); } catch (e) {}
     const ptext = await pageText(p2);
     log('PLUGINS_HAS_CAVALIER', /cavalier/i.test(ptext), 'len', ptext.length);
-    // try search box
     const inp = p2.locator('input[type=search], input[placeholder*="Search" i], input[role="searchbox"], input[type=text]').first();
     if (await inp.count()) { await inp.click({ timeout: 5000 }).catch(() => {}); await inp.fill('Cavalier').catch(() => {}); await sleep(5000); log('PLUGINS_SEARCH', (await pageText(p2)).slice(0, 800)); save('plugins_search.html', await p2.content()); }
     await p2.close();
@@ -148,16 +147,7 @@ async function fetchPreState() {
     if (await ex.count()) { await ex.click({ timeout: 8000 }).catch(e => log('ex click err', e.message.slice(0, 100))); await sleep(7000); await snap(p3, 'AFTER_EXPLORE'); log('AFTER_EXPLORE_URL', p3.url()); save('after_explore.html', await p3.content()); }
     else log('NO_EXPLORE_BTN');
     await browser.close();
-  } catch (e) { return { err: String(e) }; }
-        }, { hdrs, body: g });
-        log('GIZMO_RES', JSON.stringify({ status: res.status, cid: res.cid, head: (res.head || '').slice(0, 300), err: res.err }).slice(0, 800));
-        save('gizmo_res.json', JSON.stringify(res).slice(0, 60000));
-        log('GIZMO_FINAL', (res.finalText || '').slice(0, 4000));
-        save('answer.json', JSON.stringify({ ts: new Date().toISOString(), req: g, res: { status: res.status, cid: res.cid, finalText: res.finalText } }, null, 2));
-        save('answer.txt', res.finalText || '');
-      }
-    } else { save('f_noconv.html', await page.content()); save('answer.json', JSON.stringify({ msgs: [] })); }
-    await browser.close();
+
   } catch (e) {
     log('FATAL', String(e && e.stack || e));
     try { save('fatal.html', await page.content()); save('fatal.txt', await pageText(page)); } catch (x) {}
