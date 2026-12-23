@@ -19,11 +19,11 @@ jobs:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_PW: ${{ secrets.GMAIL_PW }}
         run: |
-          xvfb-run -a --server-args="-screen 0 1366x900x24" node oa_r135f.js 2>&1 | tee /tmp/run.log || true
+          xvfb-run -a --server-args="-screen 0 1366x900x24" node oa_r135g.js 2>&1 | tee /tmp/run.log || true
       - name: upload
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: r135-out-f
+          name: r135-out-g
           path: /tmp/out
           if-no-files-found: ignore
